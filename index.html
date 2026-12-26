@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SynonymLens 近义词透视镜 · 用真实语料看懂英语近义词</title>
+<meta name="description" content="基于 NLTK Brown 语料库的英语近义词辨析工具：词频、语域分布、搭配、真实例句一目了然。">
+<style>
+  :root{
+    --ink:#0f172a; --ink-2:#334155; --ink-3:#64748b; --line:#e2e8f0;
+    --bg:#f4f6f8; --card:#ffffff;
+    --teal:#0f766e; --teal-2:#14b8a6; --teal-soft:#ccfbf1;
+    --amber:#b45309; --amber-2:#f59e0b; --amber-soft:#fef3c7;
+    --rose:#be123c; --sky:#0369a1;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(15,23,42,.05), 0 8px 24px -12px rgba(15,23,42,.18);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+    line-height:1.6;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  a{color:var(--teal)}
+
+  /* ---------- Hero ---------- */
+  .hero{position:relative;overflow:hidden;color:#e6f6f3;
+    background:
+      radial-gradient(900px 420px at 85% -10%, rgba(20,184,166,.38), transparent 60%),
+      radial-gradient(700px 380px at -5% 110%, rgba(245,158,11,.22), transparent 60%),
+      linear-gradient(135deg,#0b1f2a 0%,#0f2e33 55%,#123c3a 100%);
+    padding:30px 24px 92px}
+  .hero::after{content:"";position:absolute;inset:0;opacity:.07;pointer-events:none;
+    background-image:linear-gradient(rgba(255,255,255,.9) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.9) 1px,transparent 1px);
+    background-size:44px 44px}
+  .wrap{max-width:1200px;margin:0 auto;position:relative;z-index:1}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.3px}
+  .brand .logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--teal-2),#2dd4bf);
+    display:grid;place-items:center;box-shadow:0 6px 18px -6px rgba(45,212,191,.7)}
+  .brand small{display:block;font-weight:500;font-size:12px;color:#8fd8cd;letter-spacing:1.2px}
+  .hero h1{font-size:clamp(28px,4.2vw,46px);line-height:1.18;margin:34px 0 10px;letter-spacing:.5px;color:#fff}
+  .hero h1 em{font-style:normal;color:#5eead4}
+  .hero p.sub{max-width:720px;margin:0;color:#a9d6cf;font-size:15.5px}
+  .hero-stats{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+  .stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;
+    padding:10px 16px;min-width:132px;backdrop-filter:blur(4px)}
+  .stat b{display:block;font-size:22px;color:#fff;line-height:1.25;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12px;color:#8fd8cd;letter-spacing:.5px}
+
+  /* ---------- Search dock ---------- */
+  .dock{max-width:1200px;margin:-52px auto 0;position:relative;z-index:2;padding:0 24px}
+  .search-card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);border:1px solid rgba(226,232,240,.9);
+    padding:16px 18px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .search-box{flex:1 1 340px;display:flex;align-items:center;gap:10px;background:#f1f5f9;border-radius:12px;
+    padding:0 14px;border:2px solid transparent;transition:border-color .15s, background .15s}
+  .search-box:focus-within{border-color:var(--teal-2);background:#fff}
+  .search-box input{flex:1;border:0;outline:0;background:transparent;font-size:16px;padding:12px 0;color:var(--ink)}
+  .search-box input::placeholder{color:#94a3b8}
+  .search-box button{border:0;background:var(--teal);color:#fff;padding:8px 18px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:600}
+  .search-box button:hover{background:#0b5f59}
+  .hint{font-size:12.5px;color:var(--ink-3)}
+  .hint b{color:var(--teal);font-weight:600;cursor:pointer;border-bottom:1px dashed var(--teal-2);margin-right:8px}
+
+  /* ---------- Layout ---------- */
+  .layout{max-width:1200px;margin:20px auto 60px;padding:0 24px;display:grid;grid-template-columns:264px minmax(0,1fr);gap:20px;align-items:start}
+  @media(max-width:920px){.layout{grid-template-columns:1fr}.side{position:static !important;max-height:none !important}}
+
+  /* sidebar */
+  .side{position:sticky;top:16px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+    border:1px solid rgba(226,232,240,.9);padding:14px;max-height:calc(100vh - 32px);overflow:auto}
+  .side h3{margin:4px 6px 10px;font-size:13px;color:var(--ink-3);letter-spacing:1px;font-weight:600}
+  .set-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;
+    border:0;background:transparent;padding:9px 10px;border-radius:9px;cursor:pointer;color:var(--ink-2);font-size:14px;transition:background .12s}
+  .set-item:hover{background:#f1f5f9}
+  .set-item.active{background:var(--teal);color:#fff;font-weight:600}
+  .set-item small{opacity:.65;font-size:11.5px;white-space:nowrap}
+  .set-item.active small{opacity:.85}
+  .set-item .zh{font-weight:600}
+
+  /* main */
+  .main{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid rgba(226,232,240,.9);padding:20px 22px}
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+  .card-head h2{margin:0;font-size:17px;letter-spacing:.3px}
+  .card-head .tag{font-size:12px;color:var(--teal);background:var(--teal-soft);padding:2px 9px;border-radius:99px;font-weight:600}
+  .card-head .desc{font-size:12.5px;color:var(--ink-3)}
+
+  /* set header */
+  .set-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .set-title h2{margin:0;font-size:24px}
+  .set-title .theme{font-size:12px;background:var(--amber-soft);color:var(--amber);border-radius:99px;padding:3px 10px;font-weight:600}
+  .set-title .arrow{color:#cbd5e1}
+  .word-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .wchip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 15px;cursor:pointer;font-size:14.5px;
+    color:var(--ink-2);transition:all .12s;display:flex;align-items:center;gap:6px}
+  .wchip:hover{border-color:var(--teal-2);color:var(--teal)}
+  .wchip.active{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600;box-shadow:0 6px 14px -8px rgba(15,118,110,.9)}
+  .wchip .n{font-size:11px;opacity:.7;font-variant-numeric:tabular-nums}
+
+  /* compare grid */
+  .cmp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(178px,1fr));gap:12px}
+  .cmp{border:1px solid var(--line);border-radius:12px;padding:13px 14px;cursor:pointer;background:#fff;transition:all .14s;position:relative;overflow:hidden}
+  .cmp:hover{border-color:var(--teal-2);transform:translateY(-1px)}
+  .cmp.active{border-color:var(--teal);box-shadow:0 0 0 2px rgba(20,184,166,.25)}
+  .cmp .w{font-size:18px;font-weight:700;letter-spacing:.2px;display:flex;align-items:center;justify-content:space-between}
+  .cmp .w span{font-size:11px;font-weight:600;color:var(--teal);background:var(--teal-soft);border-radius:6px;padding:1px 6px;font-variant-numeric:tabular-nums}
+  .cmp .g{font-size:12.5px;color:var(--ink-3);margin:4px 0 10px;min-height:38px}
+  .cmp .bar{height:6px;border-radius:99px;background:#eef2f6;overflow:hidden}
+  .cmp .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--teal-2),var(--teal))}
+  .cmp .foot{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-3);margin-top:6px;font-variant-numeric:tabular-nums}
+
+  /* detail head */
+  .detail-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 26px;padding-bottom:16px;border-bottom:1px dashed var(--line);margin-bottom:16px}
+  .detail-head .word{font-size:40px;font-weight:800;line-height:1;letter-spacing:-.5px;color:var(--ink)}
+  .detail-head .gloss{font-size:14.5px;color:var(--ink-2);padding-bottom:4px}
+  .kpis{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
+  .kpi{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 13px;min-width:96px}
+  .kpi b{display:block;font-size:18px;line-height:1.25;font-variant-numeric:tabular-nums}
+  .kpi span{font-size:11.5px;color:var(--ink-3)}
+
+  /* matrix heatmap */
+  .matrix-wrap{overflow-x:auto}
+  table.matrix{border-collapse:separate;border-spacing:3px;width:100%;min-width:760px}
+  table.matrix th{font-size:11.5px;font-weight:600;color:var(--ink-3);padding:4px 2px;text-align:center;white-space:nowrap}
+  table.matrix td{height:34px;border-radius:6px;text-align:center;font-size:11.5px;font-variant-numeric:tabular-nums;cursor:pointer;transition:transform .1s}
+  table.matrix td.rowh{text-align:left;font-size:13.5px;font-weight:600;padding-right:8px;cursor:pointer;white-space:nowrap;color:var(--ink-2);background:transparent !important}
+  table.matrix tr.active td.rowh{color:var(--teal)}
+  table.matrix td:hover{transform:scale(1.04)}
+  .legend{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink-3);margin-top:10px;justify-content:flex-end}
+  .legend i{display:inline-block;width:16px;height:10px;border-radius:3px}
+
+  /* genre bars */
+  .seg{display:inline-flex;background:#eef2f6;border-radius:9px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;padding:4px 11px;border-radius:7px;font-size:12.5px;cursor:pointer;color:var(--ink-3)}
+  .seg button.on{background:#fff;color:var(--teal);font-weight:600;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+  .gbars{display:flex;flex-direction:column;gap:7px}
+  .grow{display:grid;grid-template-columns:76px minmax(0,1fr) 118px;align-items:center;gap:10px;font-size:13px}
+  .grow .name{color:var(--ink-2);text-align:right;white-space:nowrap}
+  .grow .track{height:20px;background:#f1f5f9;border-radius:6px;overflow:hidden;position:relative}
+  .grow .fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#5eead4,#0f766e);min-width:2px;transition:width .35s cubic-bezier(.2,.7,.2,1)}
+  .grow.top1 .fill{background:linear-gradient(90deg,#fbbf24,#d97706)}
+  .grow.top1 .name{font-weight:700;color:var(--amber)}
+  .grow.zero .fill{opacity:0}
+  .grow .val{font-size:12px;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .grow .val b{color:var(--ink);font-weight:600}
+
+  /* collocations */
+  .colloc-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:720px){.colloc-grid{grid-template-columns:1fr}}
+  .colloc h4{margin:0 0 8px;font-size:13px;color:var(--ink-3);letter-spacing:.5px;font-weight:600}
+  .colloc-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;border-bottom:1px dashed var(--line);align-items:center}
+  .colloc-item:last-child{border-bottom:0}
+  .colloc-item .phrase{font-size:14.5px;font-weight:600;color:var(--ink)}
+  .colloc-item .phrase mark{background:var(--amber-soft);color:var(--amber);padding:0 3px;border-radius:4px;font-weight:700}
+  .colloc-item .meta{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+  .colloc-item .pbar{grid-column:1 / -1;height:4px;background:#f1f5f9;border-radius:99px;overflow:hidden}
+  .colloc-item .pbar i{display:block;height:100%;background:linear-gradient(90deg,#fcd34d,#d97706);border-radius:99px}
+  .empty{color:var(--ink-3);font-size:13.5px;padding:8px 0}
+
+  /* examples */
+  .ex{border-left:3px solid var(--teal-2);background:#f8fafc;border-radius:0 10px 10px 0;padding:11px 15px;margin-bottom:10px;font-size:14.5px;color:var(--ink-2)}
+  .ex:last-child{margin-bottom:0}
+  .ex mark{background:#99f6e4;color:#115e59;padding:1px 4px;border-radius:4px;font-weight:700}
+  .ex .src{display:inline-block;margin-top:6px;font-size:11.5px;color:var(--ink-3);background:#fff;border:1px solid var(--line);border-radius:99px;padding:1px 9px}
+
+  .note{font-size:12px;color:var(--ink-3);margin-top:12px;line-height:1.7}
+  footer{max-width:1200px;margin:0 auto 40px;padding:0 24px;font-size:12.5px;color:var(--ink-3);text-align:center}
+  footer b{color:var(--ink-2)}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#0f172a;color:#fff;
+    padding:10px 18px;border-radius:99px;font-size:13.5px;opacity:0;pointer-events:none;transition:all .25s;z-index:9;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#062a28" stroke-width="2.4" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="6.2"/><line x1="15.4" y1="15.4" x2="21" y2="21"/>
+          <path d="M7.6 10.5h5.8M10.5 7.6v5.8" stroke-width="2"/>
+        </svg>
+      </div>
+      <div>SynonymLens<small>近义词透视镜 · CORPUS-DRIVEN LEXICOLOGY</small></div>
+    </div>
+    <h1>别再背“同义词”了，<br>用 <em>116 万词真实语料</em> 看清它们的区别。</h1>
+    <p class="sub">输入一个英语近义词组，立刻看到每个词在 15 种语域里的真实使用频率、典型搭配与原文例句——让“语感”变成看得见的证据，写作选词不再靠猜。</p>
+    <div class="hero-stats" id="heroStats"></div>
+  </div>
+</header>
+
+<div class="dock">
+  <div class="search-card">
+    <div class="search-box">
+      <input id="searchInput" list="wordList" placeholder="输入英语单词，如 significant / glance / obtain …" autocomplete="off" spellcheck="false">
+      <datalist id="wordList"></datalist>
+      <button id="searchBtn" type="button">辨析</button>
+    </div>
+    <div class="hint">试试：<b data-try="important">important</b><b data-try="glance">glance</b><b data-try="obtain">obtain</b><b data-try="facilitate">facilitate</b></div>
+  </div>
+</div>
+
+<div class="layout">
+  <aside class="side">
+    <h3>近义词组 · 20 组</h3>
+    <div id="setList"></div>
+  </aside>
+
+  <main class="main" id="main">
+    <!-- 词组概览 -->
+    <section class="card">
+      <div class="set-title">
+        <h2 id="setZh">—</h2><span class="arrow">≈</span>
+        <span id="setEn" style="font-size:20px;font-weight:700;color:var(--teal)"></span>
+        <span class="theme" id="setTheme"></span>
+      </div>
+      <p class="note" id="setIntro" style="margin-top:8px"></p>
+      <div class="word-chips" id="wordChips"></div>
+    </section>
+
+    <!-- 词频对比 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>① 谁更常用？— 词频对比</h2>
+        <span class="desc" id="freqDesc"></span>
+      </div>
+      <div class="cmp-grid" id="cmpGrid"></div>
+    </section>
+
+    <!-- 语域矩阵 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>② 各自混哪个“圈子”？— 15 种语域分布矩阵</h2>
+        <span class="desc">颜色越深 = 该词在此语域中每百万词出现次数越高；点击任意一行切换下方详情</span>
+      </div>
+      <div class="matrix-wrap"><table class="matrix" id="matrix"></table></div>
+      <div class="legend"><span>低</span><i style="background:#ccfbf1"></i><i style="background:#5eead4"></i><i style="background:#14b8a6"></i><i style="background:#0f766e"></i><i style="background:#134e4a"></i><span>高（每百万词）</span></div>
+    </section>
+
+    <!-- 单词详情 -->
+    <section class="card" id="detailCard">
+      <div class="detail-head">
+        <div class="word" id="dWord">—</div>
+        <div class="gloss" id="dGloss"></div>
+        <div class="kpis">
+          <div class="kpi"><b id="kTotal">0</b><span>Brown 语料总频次</span></div>
+          <div class="kpi"><b id="kPm">0</b><span>每百万词频次</span></div>
+          <div class="kpi"><b id="kTop">—</b><span>最偏爱的语域</span></div>
+        </div>
+      </div>
+
+      <div class="card-head" style="margin-bottom:10px">
+        <h2 style="font-size:15px">③ 语域画像 — 它在哪些文本里更常见？</h2>
+        <div class="seg" id="metricSeg">
+          <button data-m="pm" class="on">每百万词频次</button>
+          <button data-m="raw">原始出现次数</button>
+        </div>
+      </div>
+      <div class="gbars" id="genreBars"></div>
+
+      <div class="card-head" style="margin:22px 0 10px">
+        <h2 style="font-size:15px">④ 高频搭配 — 它常和谁一起出现？</h2>
+        <span class="desc">PMI 越高，说明这两个词“绑定”越紧（PMI &gt; 0 即高于偶然共现）</span>
+      </div>
+      <div class="colloc-grid">
+        <div class="colloc"><h4>← 左搭配（… + 该词）</h4><div id="leftColloc"></div></div>
+        <div class="colloc"><h4>右搭配（该词 + …）→</h4><div id="rightColloc"></div></div>
+      </div>
+      <div class="empty" id="rareNote" style="display:none"></div>
+
+      <div class="card-head" style="margin:22px 0 10px">
+        <h2 style="font-size:15px">⑤ 真实例句 — 来自原语料的语境</h2>
+        <span class="desc">优先展示不同语域中的句子</span>
+      </div>
+      <div id="examples"></div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <b>SynonymLens 近义词透视镜</b> · 课程个人项目 · 数据源：NLTK Brown University Standard Corpus of Present-Day American English（1961，约 116 万词，15 种语域）<br>
+  统计口径：词频按空白切分词元大小写不敏感统计；搭配为相邻词二元组（bigram），PMI = log₂[ P(w,c) / (P(w)·P(c)) ]。语料年代较早，个别现代新义可能未体现，请结合当代词典使用。
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  "use strict";
+  var D = window.SYNONYM_DATA;
+  if(!D){ document.body.innerHTML = '<p style="padding:40px;text-align:center">数据文件 data.js 未加载，请确认它与 index.html 位于同一文件夹。</p>'; return; }
+
+  var CATS = D.meta.categories, CAT_ZH = D.meta.category_zh, GLOSS = D.meta.gloss;
+  var CAT_EN = {adventure:"adventure",belles_lettres:"belles_lettres",editorial:"editorial",fiction:"fiction",government:"government",hobbies:"hobbies",humor:"humor",learned:"learned",lore:"lore",mystery:"mystery",news:"news",religion:"religion",reviews:"reviews",romance:"romance",science_fiction:"science_fiction"};
+  var state = {setId: D.sets[0].id, word: D.sets[0].words[0], metric: "pm"};
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function fmt(n){ return Number(n).toLocaleString("en-US"); }
+  function getSet(id){ for(var i=0;i<D.sets.length;i++) if(D.sets[i].id===id) return D.sets[i]; return null; }
+  function wordSet(w){ for(var i=0;i<D.sets.length;i++) if(D.sets[i].words.indexOf(w)>=0) return D.sets[i]; return null; }
+
+  var toastTimer=null;
+  function toast(msg){ var t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.classList.remove("show"); }, 2200); }
+
+  // ---------- Hero stats ----------
+  (function(){
+    var hs = [
+      [fmt(D.meta.total_tokens), "语料总词数（tokens）"],
+      [CATS.length, "英语语域（genres）"],
+      [D.sets.length, "近义词组"],
+      [Object.keys(D.words).length, "收录辨析词"]
+    ];
+    $("heroStats").innerHTML = hs.map(function(h){ return '<div class="stat"><b>'+h[0]+'</b><span>'+h[1]+'</span></div>'; }).join("");
+  })();
+
+  // ---------- Sidebar ----------
+  function renderSide(){
+    $("setList").innerHTML = D.sets.map(function(s){
+      return '<button class="set-item'+(s.id===state.setId?' active':'')+'" data-set="'+s.id+'">'+
+        '<span><span class="zh">'+esc(s.label)+'</span></span>'+'<small>'+s.words.length+' 词</small></button>';
+    }).join("");
+    Array.prototype.forEach.call($("setList").children, function(btn){
+      btn.onclick = function(){ selectSet(btn.dataset.set); };
+    });
+  }
+
+  // ---------- datalist ----------
+  (function(){
+    $("wordList").innerHTML = Object.keys(D.words).sort().map(function(w){
+      return '<option value="'+w+'">'+esc(GLOSS[w]||"")+'</option>';
+    }).join("");
+  })();
+
+  // ---------- Set overview ----------
+  function renderSetHead(){
+    var s = getSet(state.setId);
+    $("setZh").textContent = s.label;
+    $("setEn").textContent = s.words.join(" / ");
+    $("setTheme").textContent = s.theme;
+    var best = s.words.slice().sort(function(a,b){ return D.words[b].total-D.words[a].total; });
+    $("setIntro").innerHTML = '本组共 '+s.words.length+' 个近义词。在 Brown 语料中，<b>'+best[0]+'</b> 出现最多（'+fmt(D.words[best[0]].total)+' 次），'+
+      '<b>'+best[best.length-1]+'</b> 最少（'+fmt(D.words[best[best.length-1]].total)+' 次）——词频相差 '+ (D.words[best[best.length-1]].total? (D.words[best[0]].total/D.words[best[best.length-1]].total).toFixed(1):"∞") +
+      ' 倍。点击下方词卡或词条，查看它偏爱的语域与典型搭配。';
+    $("wordChips").innerHTML = s.words.map(function(w){
+      return '<button class="wchip'+(w===state.word?' active':'')+'" data-w="'+w+'">'+w+' <span class="n">'+fmt(D.words[w].total)+'</span></button>';
+    }).join("");
+    Array.prototype.forEach.call($("wordChips").children, function(b){ b.onclick=function(){ selectWord(b.dataset.w); }; });
+  }
+
+  // ---------- ① frequency compare ----------
+  function renderCmp(){
+    var s = getSet(state.setId);
+    var max = Math.max.apply(null, s.words.map(function(w){ return D.words[w].total; })) || 1;
+    $("freqDesc").textContent = "Brown 语料（共 " + fmt(D.meta.total_tokens) + " 词）总频次对比";
+    $("cmpGrid").innerHTML = s.words.map(function(w){
+      var d = D.words[w], pct = Math.max(2, d.total/max*100);
+      var g = (GLOSS[w]||"").split("（")[0];
+      return '<div class="cmp'+(w===state.word?' active':'')+'" data-w="'+w+'">'+
+        '<div class="w">'+w+'<span>'+d.per_million+' /百万</span></div>'+
+        '<div class="g">'+esc(GLOSS[w]||"")+'</div>'+
+        '<div class="bar"><i style="width:'+pct+'%"></i></div>'+
+        '<div class="foot"><span>总频次 '+fmt(d.total)+'</span><span>'+(d.total/max*100).toFixed(0)+'%</span></div>'+
+      '</div>';
+    }).join("");
+    Array.prototype.forEach.call($("cmpGrid").children, function(c){ c.onclick=function(){ selectWord(c.dataset.w); }; });
+  }
+
+  // ---------- ② matrix ----------
+  function colorFor(v, max){
+    if(!v) return "#f1f5f9";
+    var t = Math.sqrt(v / max); // sqrt 缩放，突出中低频差异
+    var stops = [[204,251,241],[94,234,212],[20,184,166],[15,118,110],[19,78,74]];
+    var x = t*(stops.length-1), i = Math.min(stops.length-2, Math.floor(x)), f = x-i;
+    var c = [0,1,2].map(function(k){ return Math.round(stops[i][k]+(stops[i+1][k]-stops[i][k])*f); });
+    return "rgb("+c.join(",")+")";
+  }
+  function renderMatrix(){
+    var s = getSet(state.setId);
+    var max = 0;
+    s.words.forEach(function(w){ CATS.forEach(function(c){ max = Math.max(max, D.words[w].genre_per_million[c]); }); });
+    var html = "<thead><tr><th></th>" + CATS.map(function(c){ return '<th title="'+CAT_EN[c]+'">'+CAT_ZH[c]+'</th>'; }).join("") + "</tr></thead><tbody>";
+    s.words.forEach(function(w){
+      var d = D.words[w];
+      html += '<tr class="'+(w===state.word?'active':'')+'" data-w="'+w+'"><td class="rowh">'+w+'</td>';
+      CATS.forEach(function(c){
+        var v = d.genre_per_million[c];
+        var txt = v>=100 ? Math.round(v) : (v>0 ? (v>=10? v.toFixed(0) : v.toFixed(1)) : "·");
+        var lum = v/max;
+        var col = lum>0.55 ? "#fff" : "#0f172a";
+        html += '<td title="'+w+' × '+CAT_ZH[c]+'：'+v+' 次/百万词（原始 '+d.genre_counts[c]+' 次）" style="background:'+colorFor(v,max)+';color:'+col+'">'+txt+'</td>';
+      });
+      html += '</tr>';
+    });
+    html += "</tbody>";
+    var tb = $("matrix");
+    tb.innerHTML = html;
+    Array.prototype.forEach.call(tb.querySelectorAll("tbody tr"), function(tr){
+      tr.onclick = function(){ selectWord(tr.dataset.w); };
+    });
+  }
+
+  // ---------- ③ genre bars ----------
+  function renderGenreBars(){
+    var w = state.word, d = D.words[w], metric = state.metric;
+    var rows = CATS.map(function(c){
+      return {c:c, raw:d.genre_counts[c], pm:d.genre_per_million[c], v: metric==="pm" ? d.genre_per_million[c] : d.genre_counts[c]};
+    }).sort(function(a,b){ return b.v-a.v; });
+    var max = Math.max.apply(null, rows.map(function(r){ return r.v; })) || 1;
+    $("genreBars").innerHTML = rows.map(function(r, idx){
+      var pct = r.v/max*100;
+      var valTxt = metric==="pm"
+        ? '<b>'+ (r.v>=100? Math.round(r.v): r.v.toFixed(1)) +'</b> /百万词 · 原始 '+r.raw+' 次'
+        : '<b>'+fmt(r.raw)+'</b> 次 · '+r.pm+' /百万词 · 语域规模 '+fmt(D.meta.genre_size[r.c]);
+      return '<div class="grow'+(idx===0&&r.v>0?' top1':'')+(r.v===0?' zero':'')+'">'+
+        '<div class="name" title="'+r.c+'">'+CAT_ZH[r.c]+'</div>'+
+        '<div class="track"><div class="fill" style="width:'+pct+'%"></div></div>'+
+        '<div class="val">'+valTxt+'</div></div>';
+    }).join("");
+  }
+
+  // ---------- ④ collocations ----------
+  function collocHtml(list, side, word){
+    if(!list || !list.length) return '<div class="empty">该词语料频次过低，暂无可靠搭配。</div>';
+    var max = Math.max.apply(null, list.map(function(x){ return x[1]; })) || 1;
+    var wEsc = esc(word);
+    return list.map(function(x){
+      var nb = esc(x[0]), cnt = x[1], pmi = x[2];
+      var phrase = side==="L" ? nb + ' <mark>'+wEsc+'</mark>' : '<mark>'+wEsc+'</mark> ' + nb;
+      var w = Math.max(4, cnt/max*100);
+      return '<div class="colloc-item"><div class="phrase">'+phrase+'</div>'+
+        '<div class="meta">共现 '+cnt+' 次 · PMI '+pmi.toFixed(2)+'</div>'+
+        '<div class="pbar"><i style="width:'+w+'%"></i></div></div>';
+    }).join("");
+  }
+  function renderColloc(){
+    var w = state.word, d = D.words[w];
+    $("leftColloc").innerHTML = collocHtml(d.left, "L", w);
+    $("rightColloc").innerHTML = collocHtml(d.right, "R", w);
+    var rn = $("rareNote");
+    if(d.total < 15){
+      rn.style.display = "block";
+      rn.innerHTML = '⚠️ <b>'+w+'</b> 在 Brown 语料中仅出现 '+d.total+' 次，属于低频/书面词，搭配统计只保留共现 ≥2 次的组合，仅供参考。这也说明：它在日常英语中并不常用，写作时用它可以营造正式感，但不宜过度堆砌。';
+    } else { rn.style.display = "none"; }
+  }
+
+  // ---------- ⑤ examples ----------
+  function renderExamples(){
+    var w = state.word, d = D.words[w];
+    if(!d.examples || !d.examples.length){ $("examples").innerHTML = '<div class="empty">暂无例句。</div>'; return; }
+    var re = new RegExp("\\b(" + w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&") + ")\\b", "gi");
+    $("examples").innerHTML = d.examples.map(function(ex){
+      var safe = esc(ex.text).replace(re, "<mark>$1</mark>");
+      return '<div class="ex">'+safe+'<span class="src">语域：'+CAT_ZH[ex.cat]+'（'+ex.cat+'）</span></div>';
+    }).join("");
+  }
+
+  // ---------- detail header ----------
+  function renderDetailHead(){
+    var w = state.word, d = D.words[w];
+    $("dWord").textContent = w;
+    $("dGloss").textContent = GLOSS[w] || "";
+    $("kTotal").textContent = fmt(d.total);
+    $("kPm").textContent = d.per_million;
+    var top = null, topv = -1;
+    CATS.forEach(function(c){ if(d.genre_per_million[c] > topv){ topv = d.genre_per_million[c]; top = c; } });
+    $("kTop").textContent = topv>0 ? CAT_ZH[top] : "—";
+  }
+
+  // ---------- actions ----------
+  function selectSet(id, word){
+    var s = getSet(id); if(!s) return;
+    state.setId = id;
+    state.word = (word && s.words.indexOf(word)>=0) ? word : s.words[0];
+    updateHash();
+    renderAll();
+    window.scrollTo({top: 0, behavior: "smooth"});
+  }
+  function selectWord(w){
+    if(!D.words[w]) return;
+    var s = wordSet(w); if(s) state.setId = s.id;
+    state.word = w;
+    updateHash();
+    renderAll();
+    var el = $("detailCard");
+    if(el && el.getBoundingClientRect().top < 0) el.scrollIntoView({behavior:"smooth", block:"start"});
+  }
+  function updateHash(){
+    try{ history.replaceState(null, "", "#" + state.setId + "/" + state.word); }catch(e){ location.hash = state.setId + "/" + state.word; }
+  }
+  function renderAll(){
+    renderSide(); renderSetHead(); renderCmp(); renderMatrix();
+    renderDetailHead(); renderGenreBars(); renderColloc(); renderExamples();
+  }
+
+  // metric toggle
+  Array.prototype.forEach.call($("metricSeg").children, function(b){
+    b.onclick = function(){
+      state.metric = b.dataset.m;
+      Array.prototype.forEach.call($("metricSeg").children, function(x){ x.classList.toggle("on", x===b); });
+      renderGenreBars();
+    };
+  });
+
+  // search
+  function doSearch(){
+    var q = $("searchInput").value.trim().toLowerCase();
+    if(!q) return;
+    if(D.words[q]){ selectWord(q); $("searchInput").blur(); return; }
+    // 允许输入中文释义关键词
+    var hit = null;
+    Object.keys(D.words).some(function(w){ if((GLOSS[w]||"").indexOf(q)>=0){ hit=w; return true; } return false; });
+    if(hit){ selectWord(hit); $("searchInput").blur(); return; }
+    // 前缀匹配
+    var pre = Object.keys(D.words).filter(function(w){ return w.indexOf(q)===0; });
+    if(pre.length){ toast("未精确匹配，已为你定位到：" + pre[0]); selectWord(pre[0]); return; }
+    toast("暂未收录“" + q + "”，试试 important / glance / obtain / facilitate 等词");
+  }
+  $("searchBtn").onclick = doSearch;
+  $("searchInput").addEventListener("keydown", function(e){ if(e.key==="Enter") doSearch(); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-try]"), function(b){
+    b.onclick = function(){ $("searchInput").value = b.dataset.try; doSearch(); };
+  });
+
+  // init from hash
+  (function(){
+    var h = decodeURIComponent((location.hash||"").replace(/^#/,""));
+    var parts = h.split("/");
+    if(parts[0] && getSet(parts[0])){
+      state.setId = parts[0];
+      state.word = (parts[1] && D.words[parts[1]]) ? parts[1] : getSet(parts[0]).words[0];
+    } else if(parts[0] && D.words[parts[0]]){
+      var ws = wordSet(parts[0]); if(ws){ state.setId = ws.id; state.word = parts[0]; }
+    }
+    renderAll();
+  })();
+})();
+</script>
+</body>
+</html>
